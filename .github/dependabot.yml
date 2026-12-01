@@ -1,18 +1,99 @@
 version: 2
 updates:
   - package-ecosystem: "maven"
+    # "/" is the reactor root. Every module, including the bom, the parent and all
+    # five sample projects, is listed in the root pom's <modules>, so this one entry
+    # reaches all twelve pom.xml files. Do NOT split it into per-module 'directory'
+    # entries - each directory gets its own job and its own PR per coordinate.
     directory: "/"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 50
-    allow:
-      - dependency-name: "com.solace.*"
-      - dependency-name: "com.solacesystems:*"
-      - dependency-name: "org.springframework.*"
-      - dependency-name: "io.pivotal.cfenv:*"
-      - dependency-name: "org.apache.logging.log4j:*"
+      time: "07:00"
+      timezone: "America/Toronto"
+    # Was 50. 101 of the 138 bot PRs ever opened here were closed unmerged (mostly
+    # superseded by a newer release before anyone merged them), so a deep queue was
+    # not being worked. 10 also bounds the first run after the allow-list below was
+    # removed, when roughly fifteen previously hidden coordinates become visible.
+    # This limit does not apply to security updates (separate internal cap).
+    open-pull-requests-limit: 10
+    #
+    # There is deliberately NO 'allow' block. Please do not add one.
+    #
+    # 'allow' REPLACES the default of watching every dependency in the manifest, so
+    # every coordinate it does not name falls out of version updates - including ones
+    # added later. The old list (added in #26, 2022) shows exactly how that fails:
+    #   - "io.pivotal.cfenv:*" and "org.apache.logging.log4j:*" matched nothing any
+    #     more; java-cfenv-boot left with CloudFoundry support (6aad29b, 2023) and
+    #     log4j-bom was dropped in 39febc5 (#133, 2024), but the rules stayed and
+    #     looked like coverage.
+    #   - "org.springframework.*" matches only org.springframework.boot:* (the '.'
+    #     after springframework rules out org.springframework:*).
+    #   - Nothing matched the versions this repo actually pins by hand:
+    #     org.testcontainers:testcontainers-junit-jupiter, org.junit-pioneer:junit-pioneer,
+    #     and every build plugin (maven-*-plugin, flatten-, versions-,
+    #     central-publishing-maven-plugin). None of them had ever been bumped by the bot.
+    #
+    # Note 'allow' does NOT gate security updates on github.com. The volume it was
+    # presumably protecting against is handled by the limit above, the cooldown and
+    # the semver-major 'ignore' below - none of which go stale when a dependency is added.
+    #
+    ignore:
+      # Major bumps are deliberate, ticket-tracked migrations, not bot work. Every
+      # major PR the bot opened here was closed unmerged: Spring Boot 2.x -> 3.0
+      # (#56, #59, #73, #80, #83, #86, #89) and 3.5 -> 4.0 (#188, #191, #193). The
+      # migrations happened by hand instead.
+      #
+      # 'update-types' is used ALONE and deliberately: on its own it affects version
+      # updates only, so a security fix available only as a major release still opens
+      # a PR. Adding a 'versions' key to this same rule would suppress security
+      # updates too. Do not add one.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     cooldown:
+      # Soak third-party releases 3 days. Our own Solace artifacts are excluded and
+      # adopted on sight (#221). Majors never reach here - 'ignore' drops them first.
+      #
+      # Cooldown applies to VERSION updates only, never security updates. A security
+      # PR opens immediately whatever is set here, so do not lengthen this expecting
+      # it to gate those.
       default-days: 3
       exclude:
         - "com.solace.*"
         - "com.solacesystems:*"
+
+  # ---------------------------------------------------------------------------
+  # GitHub Actions
+  #
+  # Needed precisely because every action in .github/workflows is pinned to a commit
+  # SHA. A SHA pin is frozen until something rewrites it; before this entry nothing
+  # did. Dependabot understands 'uses: owner/repo@<sha> # vX.Y.Z' and rewrites both
+  # the SHA and the comment, so the pin stays immutable AND current.
+  #
+  # "/" covers .github/workflows. This repo has no composite actions under
+  # .github/actions/, so no glob is needed.
+  #
+  # No semver-major 'ignore' here on purpose: action majors are routine, and the SHA
+  # pin is what provides the safety.
+  #
+  # Not fixable here: sca-scan-and-guard.yml calls
+  # SolaceDev/solace-public-workflows/...@main, a mutable branch Dependabot cannot
+  # update. That repo does publish tags (v1.0.0 - v1.0.3, checked 2026-11-28);
+  # whether to pin to one is the platform workflow owners' call.
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "America/Toronto"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
