@@ -30,7 +30,7 @@
         <solace.jcsmp.version>10.31.0</solace.jcsmp.version>
         <solace.jms-jakarta.version>10.31.0</solace.jms-jakarta.version>
 
-        <surefire.plugin.version>3.6.1</surefire.plugin.version>
+        <surefire.plugin.version>3.7.0</surefire.plugin.version>
         <failsafe.plugin.version>3.6.1</failsafe.plugin.version>
     </properties>
 
